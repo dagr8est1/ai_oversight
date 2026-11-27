@@ -81,6 +81,16 @@ def test_extract_qwen_local_without_llm_extra_gives_a_friendly_error(tmp_path, m
     assert "Traceback" not in result.output
 
 
+def test_extract_reports_backend_unsupported_error_for_a_typo_not_for_qwen_local_lora():
+    # qwen_local_lora must appear in the supported-backends list cli.py
+    # reports on an unknown --backend, proving it's actually registered.
+    # The CLI writes this message with err=True (see the sibling
+    # test_extract_rejects_unknown_backend_with_a_friendly_error above),
+    # so .output (stdout+stderr) is checked, not .stdout alone.
+    result = runner.invoke(app, ["extract", str(SAMPLE_PDF), "--backend", "nope", "--out", "x.json"])
+    assert "qwen_local_lora" in result.output
+
+
 def test_extract_honors_ai_oversight_vision_enabled_env_var(tmp_path, monkeypatch):
     # block the real vision deps so this exercises the "unavailable" path
     # deterministically rather than the real model, whether or not the

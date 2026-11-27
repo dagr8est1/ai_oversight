@@ -5,7 +5,7 @@ import typer
 
 import ai_oversight
 from ai_oversight.config import Settings
-from ai_oversight.extractors import granite_vision, qwen_local, rules
+from ai_oversight.extractors import granite_vision, qwen_local, qwen_local_lora, rules
 from ai_oversight.extractors._local_llm_shared import ModelNotAvailableError
 from ai_oversight.finetune.dataset import build_examples
 from ai_oversight.finetune.train import run_training
@@ -25,6 +25,7 @@ _PARSERS = {
 _BACKENDS = {
     "rules": rules.extract,
     "qwen_local": qwen_local.extract,
+    "qwen_local_lora": qwen_local_lora.extract,
 }
 
 

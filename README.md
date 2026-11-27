@@ -69,6 +69,21 @@ uv sync --extra llm
 uv run python -m ai_oversight extract data/samples/Sample_Internal_AI_Oversight_Report.pdf --backend qwen_local --out outputs/internal.qwen.json
 ```
 
+The `qwen_local_lora` backend runs the same orchestration (chunking,
+validate-then-retry, conflict detection, second pass) but via `mlx-lm`
+instead of `transformers`, loading `settings.lora_base_model` fused with a
+previously fine-tuned LoRA adapter (see "Fine-tuning (optional)" below) —
+it never falls back to the unfine-tuned base model. It requires both the
+`lora` extra (Apple Silicon only) *and* an adapter already trained with
+`finetune train`; without either, it exits with a friendly error rather
+than a raw traceback:
+
+```bash
+uv sync --extra lora
+AI_OVERSIGHT_LORA_ADAPTER_PATH=outputs/lora_adapters/my-run \
+  uv run python -m ai_oversight extract data/samples/Sample_Internal_AI_Oversight_Report.pdf --backend qwen_local_lora --out outputs/internal.qwen_lora.json
+```
+
 Add `--vision` to recover chart/table content Phase 1 could only flag (e.g.
 the PDF's vector-drawn monthly performance chart, or a fully-scanned page),
 using `ibm-granite/granite-vision-4.1-4b` via `<chart2csv>`/`<tables_json>`.
@@ -181,10 +196,11 @@ uv run python -m ai_oversight finetune train outputs/train.jsonl --run-name my-r
 ```
 
 The resulting adapter is written to
-`<cache_dir>/lora_adapters/<run-name>` (printed on success). Point
-`qwen_local` at it via `AI_OVERSIGHT_LORA_ADAPTER_PATH`. Without the `lora`
-extra installed, `finetune train` exits with a friendly error instead of a
-raw import traceback.
+`<cache_dir>/lora_adapters/<run-name>` (printed on success). Point the
+`qwen_local_lora` backend (not `qwen_local`, which always uses the
+unfine-tuned base model) at it via `AI_OVERSIGHT_LORA_ADAPTER_PATH`. Without
+the `lora` extra installed, `finetune train` exits with a friendly error
+instead of a raw import traceback.
 
 ## Known limitations (Phase 3 — vision extraction)
 
