@@ -217,18 +217,19 @@
       <text class="lbl" x="450" y="353">LoRA adapter directory</text>
       <text class="lbl mono" x="450" y="369">cache_dir/lora_adapters/&lt;run-name&gt;</text>
 
-      <polyline class="edge dash" points="450,382 450,412"></polyline>
-      <text class="lbl small" x="450" y="406">AI_OVERSIGHT_LORA_ADAPTER_PATH</text>
-
       <!-- document input -->
-      <rect class="box" x="350" y="420" width="200" height="40" rx="10"></rect>
-      <text class="lbl" x="450" y="445">PDF / PPTX report</text>
+      <rect class="box" x="350" y="430" width="200" height="40" rx="10"></rect>
+      <text class="lbl" x="450" y="455">PDF / PPTX report</text>
+
+      <!-- adapter path routed around the right side so it never crosses the
+           document-input box or its own label -->
+      <polyline class="edge dash" points="600,357 800,357 800,500"></polyline>
+      <text class="lbl small" x="700" y="350">AI_OVERSIGHT_LORA_ADAPTER_PATH</text>
 
       <!-- three backends -->
-      <polyline class="edge" points="420,460 160,500"></polyline>
-      <polyline class="edge" points="450,460 450,500"></polyline>
-      <polyline class="edge" points="480,460 740,500"></polyline>
-      <polyline class="edge dash" points="450,412 740,500"></polyline>
+      <polyline class="edge" points="420,470 160,500"></polyline>
+      <polyline class="edge" points="450,470 450,500"></polyline>
+      <polyline class="edge" points="480,470 740,500"></polyline>
 
       <rect class="box step" x="60" y="500" width="200" height="54" rx="10"></rect>
       <text class="lbl" x="160" y="522">rules</text>
