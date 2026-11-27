@@ -146,7 +146,7 @@
   <span class="eyebrow">Design note</span>
   <h1>LoRA fine-tuning for the local extraction model</h1>
   <p class="lede">
-    In an earlier email discussion, a teammate (Nathan) proposed fine-tuning the local Qwen3-4B model on
+    In an earlier email discussion, I proposed fine-tuning the local Qwen3-4B model on
     this project's own reviewed/verified extraction data — instead of relying on the general-purpose
     model — to better understand this project's specific document formats and field vocabulary, using a
     lightweight LoRA approach so the whole model never needs retraining. This note documents what that
@@ -211,7 +211,7 @@
       <text class="tag" x="450" y="245">OPT-IN · finetune train --iters</text>
       <rect class="box model" x="300" y="252" width="300" height="50" rx="10"></rect>
       <text class="lbl" x="450" y="273">mlx-lm LoRA training</text>
-      <text class="lbl mono" x="450" y="289">lora_base_model, DEFAULT_ITERS=40</text>
+      <text class="lbl mono" x="450" y="289">lora_base_model, DEFAULT_ITERS=160, batch_size=1</text>
 
       <polyline class="edge" points="450,302 450,332"></polyline>
       <rect class="box out" x="300" y="332" width="300" height="50" rx="10"></rect>
@@ -349,16 +349,59 @@
     actionable error rather than a raw file-not-found traceback from deep inside mlx-lm.
   </p>
   <div class="callout">
-    <strong>Iteration count is a deliberate judgment call, not mlx-lm's default.</strong>
+    <strong>Iteration count and batch size are deliberate judgment calls, not mlx-lm's defaults —
+    both confirmed against a real training run.</strong>
     mlx-lm's own unmodified <code>CONFIG_DEFAULTS</code> runs 1000 iterations at batch size 4 — on the
     roughly 46 examples this project's two sample documents produce, that's about 85 epochs, which risks
-    memorizing the training set outright. <code>DEFAULT_ITERS = 40</code> is a small, explicit default
-    for a dataset this size, exposed as <code>--iters</code> so a larger, real dataset can raise it.
+    memorizing the training set outright. A first real run on a 16GB Mac (the hardware PLAN.md's own
+    portability section explicitly targets) also hit a genuine Metal <code>Insufficient Memory</code>
+    failure partway through training a 4B model at that default batch size — fixed by dropping
+    <code>batch_size</code> to 1 and enabling gradient checkpointing. That smaller batch size meant the
+    original <code>iters=40</code> (sized for batch 4) now covered only ~1 pass over the data instead of
+    ~4 — confirmed by a real run scoring just 7/22 against ground truth, clearly under-trained.
+    <code>DEFAULT_ITERS = 160</code> (<code>iters × batch_size</code> held constant at the original
+    budget) restores that intended exposure, exposed as <code>--iters</code> so a larger, real dataset
+    can raise it further.
   </div>
   <p>
     The resulting adapter is written to <code>settings.cache_dir / "lora_adapters" / run_name</code>
     (default cache dir: <code>~/.cache/ai_oversight</code>) and that path is what
-    <code>AI_OVERSIGHT_LORA_ADAPTER_PATH</code> should point at.
+    <code>AI_OVERSIGHT_LORA_ADAPTER_PATH</code> should point at. This has been run end to end on real
+    hardware: <code>finetune build-dataset</code> → <code>finetune train</code> → the saved adapter
+    loaded by <code>extract --backend qwen_local_lora</code> → <code>evaluate</code>, all against the
+    real (not mocked) <code>mlx-lm</code> package.
+  </p>
+
+  <h3>Where things are stored</h3>
+  <p>
+    Two very differently-sized artifacts are easy to conflate: the full base model and the LoRA
+    adapter. LoRA fine-tunes only a small set of low-rank weight deltas (rank 8, 16 layers here) rather
+    than any of the base model's own 4B parameters — which is the entire point of the technique, and
+    why the adapter directory is megabytes, not gigabytes.
+  </p>
+  <div class="table-frame">
+    <table>
+      <thead><tr><th>Artifact</th><th>Location</th><th>Size (confirmed)</th><th>Shared or per-run?</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Base model<br><span class="mono" style="color:var(--fg-muted)">mlx-community/Qwen3-4B-Instruct-2507-4bit</span></td>
+          <td class="mono">~/.cache/huggingface/hub/<br>models--mlx-community--Qwen3-4B-Instruct-2507-4bit</td>
+          <td>~4.2 GB</td>
+          <td>Shared — downloaded once (by Hugging Face's own cache, not this project's), reused by every <code>finetune train</code> and <code>qwen_local_lora</code> run</td>
+        </tr>
+        <tr>
+          <td>LoRA adapter<br><span class="mono" style="color:var(--fg-muted)">adapters.safetensors + adapter_config.json</span></td>
+          <td class="mono">&lt;cache_dir&gt;/lora_adapters/&lt;run-name&gt;</td>
+          <td>~28 MB</td>
+          <td>Per-run — one directory per <code>--run-name</code>, this project's own cache (<code>AI_OVERSIGHT_CACHE_DIR</code>), not checked into git</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    mlx-lm also periodically checkpoints during training (e.g. <code>0000100_adapters.safetensors</code>
+    at iteration 100, alongside the final <code>adapters.safetensors</code>) — both are the same small
+    size, just snapshots at different points in training, not separate copies of the base model.
   </p>
 </section>
 
@@ -478,7 +521,7 @@ uv run python -m ai_oversight finetune build-dataset \
 # writes outputs/train.jsonl and outputs/valid.jsonl
 
 # 2. Train a LoRA adapter (requires: uv sync --extra lora)
-uv run python -m ai_oversight finetune train outputs/train.jsonl --run-name my-run --iters 40
+uv run python -m ai_oversight finetune train outputs/train.jsonl --run-name my-run --iters 160
 # writes ~/.cache/ai_oversight/lora_adapters/my-run
 
 # 3. Use the fine-tuned backend
@@ -497,11 +540,13 @@ uv run python -m ai_oversight evaluate \
 <section id="limitations">
   <h2>Known limitations</h2>
   <ul>
-    <li><strong>The real mlx-lm API calls are unverified.</strong> The <code>lora</code> extra isn't
-      installed in this project's development environment, so <code>mlx_lm.lora.run(...)</code>,
-      <code>mlx_lm.load(...)</code>, and <code>mlx_lm.generate(...)</code> are best-effort, based on
-      reading mlx-lm's source — not exercised against a real install. Confirm the exact call shapes
-      against the installed <code>mlx-lm</code> version before relying on real training or inference.</li>
+    <li><strong>The real mlx-lm API calls were confirmed against an actual install (mlx-lm 0.32.2) and
+      a full real run</strong> — <code>mlx_lm.lora.run(...)</code>, <code>mlx_lm.load(...)</code>, and
+      <code>mlx_lm.generate(...)</code> are no longer best-effort guesses; <code>finetune
+      build-dataset</code> → <code>finetune train</code> → <code>extract --backend qwen_local_lora</code>
+      → <code>evaluate</code> has been run end to end on real Apple Silicon hardware. A future
+      <code>mlx-lm</code> upgrade could still change the API shape — re-confirm against its release
+      notes before assuming this stays accurate indefinitely.</li>
     <li><strong>Train/test leakage in the documented example.</strong> The README's worked example
       builds the training dataset from the same two documents <code>evaluate</code> is then run
       against. A good <code>qwen_local_lora</code> score in that setup measures memorization of the

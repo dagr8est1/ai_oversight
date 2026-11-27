@@ -25,7 +25,17 @@ TrainFn = Callable[..., None]
 # iterations is already many passes over a dataset this size; this default
 # is deliberately small, and `--iters` lets a user with a bigger dataset
 # raise it.
-DEFAULT_ITERS = 40
+#
+# That reasoning assumed CONFIG_DEFAULTS' own batch_size=4 -- but the real
+# default train_fn below overrides batch_size to 1 (a real Metal
+# "Insufficient Memory" failure on a 16GB Mac forced that, see its own
+# comment), so the *same* iters value now covers 4x fewer examples per
+# epoch-equivalent. Confirmed by a real end-to-end run: iters=40 at
+# batch_size=1 (~1 pass over 37 examples) scored only 7/22 against ground
+# truth, clearly under-trained rather than at risk of memorizing. 160
+# (iters * batch_size == the same ~4-pass budget the original 40/4 gave)
+# restores that intended exposure at the smaller batch size.
+DEFAULT_ITERS = 160
 
 
 def run_training(
@@ -87,16 +97,16 @@ def _build_default_train_fn() -> TrainFn:
         ) from exc
 
     def train(*, base_model: str, dataset_path: Path, adapter_path: Path, iters: int = DEFAULT_ITERS) -> None:
-        # Best-effort, UNVERIFIED against an installed mlx-lm (the 'lora'
-        # extra isn't installed in this dev environment -- confirm this
-        # against the installed mlx-lm's actual CLI/docs before relying on
-        # it). mlx_lm.lora has no standalone `train(dataset_path, ...)`
-        # entry point: `run(args)` loads the base model and dataset itself
-        # from a `types.SimpleNamespace` shaped like its CONFIG_DEFAULTS,
-        # and `args.data` must be a *directory* containing
-        # train.jsonl/valid.jsonl (not a single file path) -- so
-        # `dataset_path.parent` is passed as that directory, which assumes
-        # `dataset_path` is named `train.jsonl`.
+        # Verified against an installed mlx-lm 0.32.2: mlx_lm.lora has no
+        # standalone `train(dataset_path, ...)` entry point -- `run(args)`
+        # loads the base model and dataset itself from a
+        # `types.SimpleNamespace` shaped like its CONFIG_DEFAULTS, and
+        # `args.data` must be a *directory* containing train.jsonl/valid.jsonl
+        # (not a single file path) -- so `dataset_path.parent` is passed as
+        # that directory, which assumes `dataset_path` is named `train.jsonl`.
+        # `load_local_dataset`/`create_dataset` (mlx_lm.tuner.datasets) confirm
+        # the on-disk layout and the {"prompt": ..., "completion": ...} example
+        # shape this project's dataset builder already produces match exactly.
         from mlx_lm.lora import CONFIG_DEFAULTS, run
 
         adapter_path.mkdir(parents=True, exist_ok=True)
@@ -112,6 +122,17 @@ def _build_default_train_fn() -> TrainFn:
                 # datasets -- is overridden here with whatever `run_training`
                 # was given (DEFAULT_ITERS unless the caller raised it).
                 "iters": iters,
+                # CONFIG_DEFAULTS' own batch_size=4 + grad_checkpoint=False
+                # caused a real Metal "Insufficient Memory" failure partway
+                # through training a 4B model on a 16GB Mac -- exactly the
+                # hardware PLAN.md's own portability section targets ("No
+                # assumption that a Mac has at least 16 GB unified memory").
+                # batch_size=1 plus gradient checkpointing (recomputing
+                # activations during the backward pass instead of keeping
+                # them all resident) trades some training speed for enough
+                # headroom to fit a 4B model's LoRA fine-tune in that budget.
+                "batch_size": 1,
+                "grad_checkpoint": True,
             }
         )
         run(args)
