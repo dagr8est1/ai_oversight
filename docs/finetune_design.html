@@ -369,7 +369,11 @@
     <code>AI_OVERSIGHT_LORA_ADAPTER_PATH</code> should point at. This has been run end to end on real
     hardware: <code>finetune build-dataset</code> → <code>finetune train</code> → the saved adapter
     loaded by <code>extract --backend qwen_local_lora</code> → <code>evaluate</code>, all against the
-    real (not mocked) <code>mlx-lm</code> package.
+    real (not mocked) <code>mlx-lm</code> package. With the corrected <code>iters=160</code>, that real
+    run's <code>evaluate</code> output was <strong>34/44 matched</strong> against ground truth across
+    both sample documents (up from 7/22 at the originally-miscalibrated <code>iters=40</code>) — a real
+    number, but see <a href="#limitations">Known limitations</a> for why it measures memorization of
+    the training set, not generalization.
   </p>
 
   <h3>Where things are stored</h3>
@@ -549,8 +553,9 @@ uv run python -m ai_oversight evaluate \
       notes before assuming this stays accurate indefinitely.</li>
     <li><strong>Train/test leakage in the documented example.</strong> The README's worked example
       builds the training dataset from the same two documents <code>evaluate</code> is then run
-      against. A good <code>qwen_local_lora</code> score in that setup measures memorization of the
-      training data, not generalization to anything new.</li>
+      against — confirmed by a real run scoring 34/44 (77%) this way. A good <code>qwen_local_lora</code>
+      score in that setup measures memorization of the training data, not generalization to anything
+      new; a fair generalization test needs ground truth for a document the adapter never trained on.</li>
     <li><strong>Two documents is an anecdote, not a statistic.</strong> The ground-truth fixture covers
       only the project's two primary fictional samples. Any delta <code>evaluate</code> reports between
       backends is a smoke test and a debugging aid, not a validated accuracy claim — a held-out
