@@ -6,7 +6,9 @@ import typer
 import ai_oversight
 from ai_oversight.config import Settings
 from ai_oversight.extractors import granite_vision, qwen_local, rules
+from ai_oversight.extractors._local_llm_shared import ModelNotAvailableError
 from ai_oversight.finetune.dataset import build_examples
+from ai_oversight.finetune.train import run_training
 from ai_oversight.ground_truth import load_ground_truth
 from ai_oversight.parsers import pdf_parser, pptx_parser
 from ai_oversight.reporting import csv_writer, html_report_writer, json_writer, markdown_writer
@@ -283,3 +285,23 @@ def build_dataset(
         for example in examples:
             f.write(json.dumps(example) + "\n")
     typer.echo(f"wrote {out} ({len(examples)} example(s))")
+
+
+@finetune_app.command("train")
+def train(
+    dataset: Path = typer.Argument(..., help="JSONL training examples from `finetune build-dataset`."),
+    run_name: str = typer.Option(
+        "default", "--run-name", help="Name for this run's adapter output subdirectory."
+    ),
+) -> None:
+    """Fine-tune `qwen_local`'s underlying model with LoRA against <dataset>,
+    via mlx-lm (requires the 'lora' extra, Apple Silicon only -- see
+    `uv sync --extra lora`). Writes the resulting adapter under
+    <cache_dir>/lora_adapters/<run-name>."""
+    try:
+        adapter_path = run_training(dataset, run_name=run_name)
+    except ModelNotAvailableError as exc:
+        typer.echo(f"training failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"wrote adapter to {adapter_path}")

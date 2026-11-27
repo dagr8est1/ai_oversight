@@ -168,10 +168,23 @@ uv run python -m ai_oversight finetune build-dataset \
 `--ground-truth` takes a fixture keyed by filename then canonical field name
 (see `tests/fixtures/ground_truth.json`); a document not present in it still
 produces examples, just with every completion `"{}"`. This command only
-produces the dataset — it does not train an adapter. Actually fine-tuning
-with `mlx-lm` against this JSONL, and pointing `qwen_local` at the resulting
-adapter via `AI_OVERSIGHT_LORA_ADAPTER_PATH`, is a separate step not covered
-here.
+produces the dataset — it does not train an adapter.
+
+`finetune train` then fine-tunes `settings.lora_base_model` with LoRA
+against that JSONL, via `mlx-lm`. This requires the `lora` extra
+(Apple Silicon only — `mlx-lm` is not installed by default):
+
+```bash
+uv sync --extra lora
+
+uv run python -m ai_oversight finetune train outputs/train.jsonl --run-name my-run
+```
+
+The resulting adapter is written to
+`<cache_dir>/lora_adapters/<run-name>` (printed on success). Point
+`qwen_local` at it via `AI_OVERSIGHT_LORA_ADAPTER_PATH`. Without the `lora`
+extra installed, `finetune train` exits with a friendly error instead of a
+raw import traceback.
 
 ## Known limitations (Phase 3 — vision extraction)
 
