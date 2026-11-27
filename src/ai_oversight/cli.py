@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import typer
@@ -5,10 +6,14 @@ import typer
 import ai_oversight
 from ai_oversight.config import Settings
 from ai_oversight.extractors import granite_vision, qwen_local, rules
+from ai_oversight.finetune.dataset import build_examples
+from ai_oversight.ground_truth import load_ground_truth
 from ai_oversight.parsers import pdf_parser, pptx_parser
 from ai_oversight.reporting import csv_writer, html_report_writer, json_writer, markdown_writer
 
 app = typer.Typer(help="Local AI-usage-report extraction CLI.")
+finetune_app = typer.Typer(help="Optional LoRA fine-tuning data-prep workflow (never run by parse/extract/batch).")
+app.add_typer(finetune_app, name="finetune")
 
 _PARSERS = {
     ".pdf": pdf_parser.parse,
@@ -250,3 +255,31 @@ def batch(
     else:
         csv_writer.write(results, out)
     typer.echo(f"wrote {out} ({len(results)} file(s), {len(results) * 22} row(s))")
+
+
+@finetune_app.command("build-dataset")
+def build_dataset(
+    documents: list[Path] = typer.Argument(..., help="PDF/PPTX reports to build training examples from."),
+    ground_truth: Path = typer.Option(
+        ..., "--ground-truth", help="Hand-verified ground-truth fixture (see tests/fixtures/ground_truth.json)."
+    ),
+    out: Path = typer.Option(..., "--out", help="Where to write the training examples (JSONL)."),
+) -> None:
+    """Build a LoRA fine-tuning dataset: one prompt/completion example per
+    chunk `qwen_local` would see at inference time, labeled from hand-
+    verified ground truth. Writes JSONL to <out>. This is a separate,
+    opt-in data-prep step -- it is never run as part of `parse`, `extract`,
+    or `batch`."""
+    ground_truth_by_file = load_ground_truth(ground_truth)
+
+    examples = []
+    for document in documents:
+        parsed = _parse_document(document)
+        document_ground_truth = ground_truth_by_file.get(document.name, {})
+        examples.extend(build_examples(parsed, document_ground_truth))
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w") as f:
+        for example in examples:
+            f.write(json.dumps(example) + "\n")
+    typer.echo(f"wrote {out} ({len(examples)} example(s))")

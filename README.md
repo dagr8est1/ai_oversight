@@ -146,6 +146,33 @@ no network access:
 | `AI_OVERSIGHT_VISION_MODEL` | `ibm-granite/granite-vision-4.1-4b` | Phase 3 optional vision model |
 | `AI_OVERSIGHT_VISION_ENABLED` | `false` | Opt in to vision extraction (Phase 3) |
 
+## Fine-tuning (optional)
+
+A separate, opt-in data-prep workflow for LoRA fine-tuning `qwen_local`'s
+underlying model — unrelated to, and never run as part of, `parse`,
+`extract`, or `batch`. `finetune build-dataset` turns one or more parsed
+documents plus a hand-verified ground-truth fixture into a JSONL file of
+`{"prompt": ..., "completion": ...}` training examples: one example per
+chunk `qwen_local` would send to the model at inference time, labeled with
+exactly the ground-truth fields whose citation falls inside that chunk (an
+empty `{}` completion for a chunk with no matching ground truth, so the
+model also learns what a non-match looks like):
+
+```bash
+uv run python -m ai_oversight finetune build-dataset \
+  data/samples/Sample_Internal_AI_Oversight_Report.pdf \
+  --ground-truth tests/fixtures/ground_truth.json \
+  --out outputs/train.jsonl
+```
+
+`--ground-truth` takes a fixture keyed by filename then canonical field name
+(see `tests/fixtures/ground_truth.json`); a document not present in it still
+produces examples, just with every completion `"{}"`. This command only
+produces the dataset — it does not train an adapter. Actually fine-tuning
+with `mlx-lm` against this JSONL, and pointing `qwen_local` at the resulting
+adapter via `AI_OVERSIGHT_LORA_ADAPTER_PATH`, is a separate step not covered
+here.
+
 ## Known limitations (Phase 3 — vision extraction)
 
 - Verified end-to-end with the real `ibm-granite/granite-vision-4.1-4b`
