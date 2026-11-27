@@ -5,7 +5,7 @@ import typer
 
 import ai_oversight
 from ai_oversight.config import Settings
-from ai_oversight.evaluation import compare_to_ground_truth, format_report
+from ai_oversight.evaluation import FieldComparison, compare_to_ground_truth, format_report
 from ai_oversight.extractors import granite_vision, qwen_local, qwen_local_lora, rules
 from ai_oversight.extractors._local_llm_shared import ModelNotAvailableError
 from ai_oversight.finetune.dataset import build_examples
@@ -282,8 +282,12 @@ def evaluate(
     aborting the whole command."""
     ground_truth_by_file = load_ground_truth(ground_truth)
     requested_backends = [name for name in backend if name in _BACKENDS]
+    for name in backend:
+        if name not in _BACKENDS:
+            supported = ", ".join(sorted(_BACKENDS))
+            typer.echo(f"skipping unsupported backend {name!r}; supported: {supported}", err=True)
 
-    results_by_backend: dict[str, list] = {name: [] for name in requested_backends}
+    results_by_backend: dict[str, list[FieldComparison]] = {name: [] for name in requested_backends}
     for document in documents:
         parsed = _try_parse_document(document)
         if parsed is None:
