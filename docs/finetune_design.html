@@ -146,10 +146,11 @@
   <span class="eyebrow">Design note</span>
   <h1>LoRA fine-tuning for the local extraction model</h1>
   <p class="lede">
-    A teammate (Nathan) proposed fine-tuning the local Qwen3-4B model on this project's own
-    reviewed/verified extraction data — instead of relying on the general-purpose model — to better
-    understand this project's specific document formats and field vocabulary, using a lightweight LoRA
-    approach so the whole model never needs retraining. This note documents what that became: an
+    In an earlier email discussion, a teammate (Nathan) proposed fine-tuning the local Qwen3-4B model on
+    this project's own reviewed/verified extraction data — instead of relying on the general-purpose
+    model — to better understand this project's specific document formats and field vocabulary, using a
+    lightweight LoRA approach so the whole model never needs retraining. This note documents what that
+    proposal became: an
     additive, fully-local LoRA workflow and a new <code>qwen_local_lora</code> extractor backend, built
     on <a href="https://github.com/ml-explore/mlx-lm">mlx-lm</a> (the same Apple-Silicon-native MLX
     ecosystem this project already uses for its vision backend), plus an <code>evaluate</code> command
