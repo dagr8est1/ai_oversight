@@ -42,3 +42,44 @@ def test_evaluate_warns_and_skips_an_unrecognized_backend_but_still_runs_the_val
     assert "rules" in result.output
     assert "submission_id" in result.output
     assert "Traceback" not in result.output
+
+
+def test_evaluate_exits_1_when_every_backend_given_is_unrecognized():
+    gt_path = Path(__file__).parent / "fixtures" / "ground_truth.json"
+
+    result = runner.invoke(app, [
+        "evaluate", str(SAMPLE_PDF),
+        "--ground-truth", str(gt_path),
+        "--backend", "made_up",
+    ])
+
+    assert result.exit_code == 1
+    assert "made_up" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_evaluate_dedupes_a_repeated_backend_so_it_is_not_double_counted():
+    gt_path = Path(__file__).parent / "fixtures" / "ground_truth.json"
+
+    result = runner.invoke(app, [
+        "evaluate", str(SAMPLE_PDF),
+        "--ground-truth", str(gt_path),
+        "--backend", "rules",
+        "--backend", "rules",
+    ])
+
+    assert result.exit_code == 0, result.output
+    # the per-document coverage line would read "2/1" (or similar) if the
+    # repeated --backend double-counted this one document
+    assert "rules: 1/1 documents evaluated" in result.output
+
+
+def test_evaluate_rejects_a_nonexistent_ground_truth_path_without_a_raw_traceback():
+    result = runner.invoke(app, [
+        "evaluate", str(SAMPLE_PDF),
+        "--ground-truth", "/no/such/ground_truth.json",
+        "--backend", "rules",
+    ])
+
+    assert result.exit_code != 0
+    assert "Traceback" not in result.output
