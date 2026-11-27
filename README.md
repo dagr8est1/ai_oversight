@@ -80,7 +80,7 @@ than a raw traceback:
 
 ```bash
 uv sync --extra lora
-AI_OVERSIGHT_LORA_ADAPTER_PATH=outputs/lora_adapters/my-run \
+AI_OVERSIGHT_LORA_ADAPTER_PATH=~/.cache/ai_oversight/lora_adapters/my-run \
   uv run python -m ai_oversight extract data/samples/Sample_Internal_AI_Oversight_Report.pdf --backend qwen_local_lora --out outputs/internal.qwen_lora.json
 ```
 
@@ -160,18 +160,28 @@ no network access:
 | `AI_OVERSIGHT_TEXT_MODEL` | `Qwen/Qwen3-4B-Instruct-2507` | Phase 2 local text extraction model |
 | `AI_OVERSIGHT_VISION_MODEL` | `ibm-granite/granite-vision-4.1-4b` | Phase 3 optional vision model |
 | `AI_OVERSIGHT_VISION_ENABLED` | `false` | Opt in to vision extraction (Phase 3) |
+| `AI_OVERSIGHT_LORA_BASE_MODEL` | `mlx-community/Qwen3-4B-Instruct-2507-4bit` | `qwen_local_lora`/`finetune train`'s MLX base model |
+| `AI_OVERSIGHT_LORA_ADAPTER_PATH` | unset | Trained LoRA adapter directory for `qwen_local_lora` (see "Fine-tuning (optional)") |
 
 ## Fine-tuning (optional)
 
-A separate, opt-in data-prep workflow for LoRA fine-tuning `qwen_local`'s
-underlying model — unrelated to, and never run as part of, `parse`,
-`extract`, or `batch`. `finetune build-dataset` turns one or more parsed
-documents plus a hand-verified ground-truth fixture into a JSONL file of
-`{"prompt": ..., "completion": ...}` training examples: one example per
-chunk `qwen_local` would send to the model at inference time, labeled with
-exactly the ground-truth fields whose citation falls inside that chunk (an
-empty `{}` completion for a chunk with no matching ground truth, so the
-model also learns what a non-match looks like):
+A separate, opt-in workflow — unrelated to, and never run as part of,
+`parse`, `extract`, or `batch` — that builds a LoRA training dataset and
+fine-tunes `lora_base_model` with it (a separate, LoRA-fine-tunable MLX
+build, used only by the `qwen_local_lora` backend — *not* `qwen_local`'s own
+underlying model; `qwen_local` always uses its unfine-tuned base model, see
+above). `finetune build-dataset` turns one or more parsed documents plus a
+hand-verified ground-truth fixture into a pair of JSONL files of
+`{"prompt": ..., "completion": ...}` training examples — `train.jsonl` and
+a sibling `valid.jsonl` (an ~80/20 split of the built examples; mlx-lm
+requires both to be present): one example per chunk `qwen_local` would send
+to the model at inference time, labeled with exactly the ground-truth
+fields whose citation falls inside that chunk (an empty `{}` completion for
+a chunk with no matching ground truth, so the model also learns what a
+non-match looks like). A document with no ground-truth entries at all is
+reported and skipped rather than producing all-empty completions for every
+one of its chunks, which would actively teach the model to abstain on a
+document that might have real field values:
 
 ```bash
 uv run python -m ai_oversight finetune build-dataset \
@@ -181,12 +191,12 @@ uv run python -m ai_oversight finetune build-dataset \
 ```
 
 `--ground-truth` takes a fixture keyed by filename then canonical field name
-(see `tests/fixtures/ground_truth.json`); a document not present in it still
-produces examples, just with every completion `"{}"`. This command only
-produces the dataset — it does not train an adapter.
+(see `tests/fixtures/ground_truth.json`). This command only produces the
+dataset (`outputs/train.jsonl` and `outputs/valid.jsonl`) — it does not
+train an adapter.
 
 `finetune train` then fine-tunes `settings.lora_base_model` with LoRA
-against that JSONL, via `mlx-lm`. This requires the `lora` extra
+against that dataset directory, via `mlx-lm`. This requires the `lora` extra
 (Apple Silicon only — `mlx-lm` is not installed by default):
 
 ```bash
@@ -196,11 +206,13 @@ uv run python -m ai_oversight finetune train outputs/train.jsonl --run-name my-r
 ```
 
 The resulting adapter is written to
-`<cache_dir>/lora_adapters/<run-name>` (printed on success). Point the
-`qwen_local_lora` backend (not `qwen_local`, which always uses the
-unfine-tuned base model) at it via `AI_OVERSIGHT_LORA_ADAPTER_PATH`. Without
-the `lora` extra installed, `finetune train` exits with a friendly error
-instead of a raw import traceback.
+`<cache_dir>/lora_adapters/<run-name>` (printed on success — with the
+default `AI_OVERSIGHT_CACHE_DIR`, `~/.cache/ai_oversight/lora_adapters/<run-name>`).
+Point the `qwen_local_lora` backend at it via `AI_OVERSIGHT_LORA_ADAPTER_PATH`.
+Without the `lora` extra installed, or if `outputs/valid.jsonl` is missing,
+`finetune train` exits with a friendly error instead of a raw traceback.
+Training runs for `--iters` iterations (a small default, sized for the tiny
+datasets this workflow typically produces — raise it for a bigger dataset).
 
 ## `evaluate` (optional)
 
@@ -229,8 +241,13 @@ adapter trained yet) is reported and skipped, same as `batch`, rather than
 aborting the whole command.
 
 **Caveat:** the ground-truth fixture currently covers only the two primary
-sample documents. Any delta `evaluate` reports between backends (e.g. "rules
-matched 22/22, qwen_local matched 20/22") is anecdotal evidence from two
+sample documents — the same two documents the "Fine-tuning (optional)"
+example above builds the training dataset from. Evaluating a fine-tuned
+`qwen_local_lora` adapter on documents it was trained on doesn't demonstrate
+generalization: a good score in that setup measures memorization of the
+training data, not accuracy on anything new. Any delta `evaluate` reports
+between backends (e.g. "rules matched 22/22, qwen_local matched 20/22") is
+anecdotal evidence from two
 documents, not a statistically validated accuracy claim — treat it as a
 smoke test and a debugging aid, not as grounds to pick one backend over
 another in production.
