@@ -1,6 +1,6 @@
 import pytest
 
-from ai_oversight.extractors import qwen_local
+from ai_oversight.extractors import _local_llm_shared, qwen_local
 from ai_oversight.parsers.document_ir import Element, ParsedDocument
 
 
@@ -39,7 +39,7 @@ def test_element_text_prefers_a_structured_label_over_a_bare_raw_text_value():
         raw_text="Example Post-Trade Operations (fictional)",
     )
 
-    assert qwen_local._element_text(el) == "Legal entity: Example Post-Trade Operations (fictional)"
+    assert _local_llm_shared._element_text(el) == "Legal entity: Example Post-Trade Operations (fictional)"
 
 
 def test_element_text_falls_back_to_raw_text_when_there_is_no_structured_label():
@@ -53,7 +53,7 @@ def test_element_text_falls_back_to_raw_text_when_there_is_no_structured_label()
         raw_text="Executive overview",
     )
 
-    assert qwen_local._element_text(el) == "Executive overview"
+    assert _local_llm_shared._element_text(el) == "Executive overview"
 
 
 def test_extract_uses_valid_first_response_without_retrying():
