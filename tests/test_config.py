@@ -26,3 +26,23 @@ def test_env_vars_override_defaults(monkeypatch):
     assert settings.vision_enabled is True
     assert settings.cache_dir == Path("/tmp/ai-oversight-cache")
     assert settings.text_model == "some/other-model"
+
+
+def test_lora_defaults_require_no_env_vars(monkeypatch):
+    monkeypatch.delenv("AI_OVERSIGHT_LORA_BASE_MODEL", raising=False)
+    monkeypatch.delenv("AI_OVERSIGHT_LORA_ADAPTER_PATH", raising=False)
+
+    settings = Settings.from_env()
+
+    assert settings.lora_base_model == "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+    assert settings.lora_adapter_path is None
+
+
+def test_lora_env_vars_override_defaults(monkeypatch):
+    monkeypatch.setenv("AI_OVERSIGHT_LORA_BASE_MODEL", "some/other-mlx-model")
+    monkeypatch.setenv("AI_OVERSIGHT_LORA_ADAPTER_PATH", "/tmp/adapter")
+
+    settings = Settings.from_env()
+
+    assert settings.lora_base_model == "some/other-mlx-model"
+    assert settings.lora_adapter_path == Path("/tmp/adapter")
