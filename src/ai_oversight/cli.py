@@ -5,6 +5,7 @@ import typer
 
 import ai_oversight
 from ai_oversight.config import Settings
+from ai_oversight.evaluation import compare_to_ground_truth, format_report
 from ai_oversight.extractors import granite_vision, qwen_local, qwen_local_lora, rules
 from ai_oversight.extractors._local_llm_shared import ModelNotAvailableError
 from ai_oversight.finetune.dataset import build_examples
@@ -258,6 +259,51 @@ def batch(
     else:
         csv_writer.write(results, out)
     typer.echo(f"wrote {out} ({len(results)} file(s), {len(results) * 22} row(s))")
+
+
+@app.command()
+def evaluate(
+    documents: list[Path] = typer.Argument(..., help="PDF/PPTX reports to evaluate."),
+    ground_truth: Path = typer.Option(
+        ..., "--ground-truth", help="Hand-verified ground-truth fixture (see tests/fixtures/ground_truth.json)."
+    ),
+    backend: list[str] = typer.Option(
+        ["rules", "qwen_local", "qwen_local_lora"],
+        "--backend",
+        help="Backend(s) to evaluate. Repeat --backend to compare several.",
+    ),
+) -> None:
+    """Run one or more backends over one or more documents and diff each
+    result against the ground-truth fixture, reporting per-field
+    matches/mismatches per backend. Read-only analysis: never writes a
+    report file, and doesn't touch `batch`'s CSV/HTML output. A document or
+    backend combination that fails to parse/extract (e.g. `qwen_local_lora`
+    with no adapter trained yet) is reported and skipped rather than
+    aborting the whole command."""
+    ground_truth_by_file = load_ground_truth(ground_truth)
+    requested_backends = [name for name in backend if name in _BACKENDS]
+
+    results_by_backend: dict[str, list] = {name: [] for name in requested_backends}
+    for document in documents:
+        parsed = _try_parse_document(document)
+        if parsed is None:
+            continue
+        document_ground_truth = ground_truth_by_file.get(document.name, {})
+
+        for backend_name in requested_backends:
+            backend_fn = _BACKENDS[backend_name]
+            try:
+                result = backend_fn(parsed)
+            except Exception as exc:  # noqa: BLE001 - one bad document/backend must not abort the rest
+                detail = str(exc)
+                message = f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
+                typer.echo(f"skipping {document} for backend {backend_name!r}: {message}", err=True)
+                continue
+            results_by_backend[backend_name].extend(
+                compare_to_ground_truth(result, document_ground_truth)
+            )
+
+    typer.echo(format_report(results_by_backend))
 
 
 @finetune_app.command("build-dataset")

@@ -202,6 +202,39 @@ unfine-tuned base model) at it via `AI_OVERSIGHT_LORA_ADAPTER_PATH`. Without
 the `lora` extra installed, `finetune train` exits with a friendly error
 instead of a raw import traceback.
 
+## `evaluate` (optional)
+
+A read-only analysis command: it runs one or more backends over one or more
+documents and diffs each backend's output against the same hand-verified
+ground-truth fixture `finetune build-dataset` uses, reporting per-field
+matches/mismatches per backend. It never writes a report file and never
+touches `batch`'s CSV/HTML output (those stay built around one
+`ExtractionResult` per file for a single backend):
+
+```bash
+uv run python -m ai_oversight evaluate \
+  data/samples/Sample_Internal_AI_Oversight_Report.pdf \
+  data/samples/Sample_External_AI_Usage_Disclosure.pptx \
+  --ground-truth tests/fixtures/ground_truth.json \
+  --backend rules --backend qwen_local
+```
+
+`--backend` may be repeated to compare several backends in one run; it
+defaults to all three (`rules`, `qwen_local`, `qwen_local_lora`). A field with
+no entry in the ground-truth fixture is reported separately as "no ground
+truth available" and never counted toward the matched/total summary line —
+it's distinct from a confirmed mismatch, not a miss. A document/backend
+combination that fails to parse or extract (e.g. `qwen_local_lora` with no
+adapter trained yet) is reported and skipped, same as `batch`, rather than
+aborting the whole command.
+
+**Caveat:** the ground-truth fixture currently covers only the two primary
+sample documents. Any delta `evaluate` reports between backends (e.g. "rules
+matched 22/22, qwen_local matched 20/22") is anecdotal evidence from two
+documents, not a statistically validated accuracy claim — treat it as a
+smoke test and a debugging aid, not as grounds to pick one backend over
+another in production.
+
 ## Known limitations (Phase 3 — vision extraction)
 
 - Verified end-to-end with the real `ibm-granite/granite-vision-4.1-4b`
