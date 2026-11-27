@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Oversight — LoRA Fine-Tuning</title>
+<style>
+  :root {
+    --bg: #faf8f4;
+    --surface: #ffffff;
+    --fg: #23201b;
+    --fg-muted: #6b6456;
+    --border: #e4ddcf;
+    --accent: #1f6f66;
+    --accent-soft: #e3efec;
+    --code-bg: #f1ede3;
+    --status-extracted: #2f7d4f;
+    --status-needs-review: #b6791a;
+    --status-ambiguous: #7a5fb0;
+    --status-conflicting: #b4432f;
+    --status-missing: #8a8373;
+    --font-display: "Literata", Georgia, serif;
+    --font-body: "IBM Plex Sans", -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1915; --surface: #242119; --fg: #ece6d9; --fg-muted: #ab9f8a;
+      --border: #3a3527; --accent: #5bb3a3; --accent-soft: #223029; --code-bg: #171410;
+      --status-extracted: #5fbf87; --status-needs-review: #e0a847; --status-ambiguous: #ab8fe0;
+      --status-conflicting: #e2795f; --status-missing: #9c9484;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1b1915; --surface: #242119; --fg: #ece6d9; --fg-muted: #ab9f8a;
+    --border: #3a3527; --accent: #5bb3a3; --accent-soft: #223029; --code-bg: #171410;
+    --status-extracted: #5fbf87; --status-needs-review: #e0a847; --status-ambiguous: #ab8fe0;
+    --status-conflicting: #e2795f; --status-missing: #9c9484;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); line-height: 1.55; }
+  body { padding-left: max(16px, 0px); padding-right: max(16px, 0px); }
+
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; color: var(--fg); }
+  h1 { font-size: 2.1rem; margin: 0 0 0.3rem; }
+  h2 { font-size: 1.5rem; margin: 0 0 0.9rem; padding-top: 2px; }
+  h3 { font-size: 1.1rem; margin: 1.4rem 0 0.5rem; }
+  code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+  code { background: var(--code-bg); padding: 0.1em 0.4em; border-radius: 4px; }
+  p { margin: 0.6rem 0; color: var(--fg); }
+  a { color: var(--accent); }
+  ul, ol { padding-left: 1.3rem; }
+  li { margin: 0.35rem 0; }
+
+  .wrap { max-width: 880px; margin: 0 auto; padding-bottom: 4rem; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    padding: 0.7rem 0;
+  }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.82rem; }
+  nav.toc a { color: var(--fg-muted); text-decoration: none; white-space: nowrap; }
+  nav.toc a:hover { color: var(--accent); }
+  .eyebrow { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); display: block; margin-bottom: 0.4rem; }
+
+  section { margin-top: 3rem; }
+  .lede { font-size: 1.05rem; color: var(--fg-muted); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.1rem 1.3rem; margin: 0.9rem 0;
+  }
+  .card h4 { margin: 0 0 0.3rem; font-family: var(--font-body); font-size: 0.95rem; font-weight: 600; }
+  .card .path { color: var(--fg-muted); font-size: 0.8rem; margin-bottom: 0.5rem; display: block; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 0.35em;
+    font-family: var(--font-mono); font-size: 0.74rem; padding: 0.15em 0.6em;
+    border-radius: 999px; border: 1px solid var(--border); white-space: nowrap;
+  }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .pill.extracted { color: var(--status-extracted); } .pill.extracted::before { background: var(--status-extracted); }
+  .pill.needs-review { color: var(--status-needs-review); } .pill.needs-review::before { background: var(--status-needs-review); }
+  .pill.missing { color: var(--status-missing); } .pill.missing::before { background: var(--status-missing); }
+  .pill.new { color: var(--accent); } .pill.new::before { background: var(--accent); }
+
+  .diagram-frame { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; margin: 1.2rem 0; }
+  .diagram-frame svg { display: block; margin: 0 auto; width: 100%; height: auto; }
+
+  .box { fill: var(--surface); stroke: var(--border); stroke-width: 1.3; rx: 10; }
+  .box.step { stroke: var(--accent); }
+  .box.model { stroke: var(--status-needs-review); stroke-dasharray: 5 3; }
+  .box.out { fill: var(--accent-soft); stroke: var(--accent); }
+  .lbl { font-family: var(--font-body); font-size: 13px; fill: var(--fg); text-anchor: middle; }
+  .lbl.small { font-size: 11px; fill: var(--fg-muted); }
+  .lbl.mono { font-family: var(--font-mono); font-size: 10.5px; fill: var(--fg-muted); }
+  .edge { stroke: var(--fg-muted); stroke-width: 1.3; fill: none; marker-end: url(#arrow); }
+  .edge.dash { stroke-dasharray: 4 3; }
+  .tag { font-family: var(--font-mono); font-size: 10.5px; fill: var(--accent); text-anchor: middle; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+  .table-frame { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; margin: 0.9rem 0; min-width: 0; }
+  .table-frame table { min-width: 560px; }
+  th, td { text-align: left; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); background: var(--accent-soft); }
+  tr:last-child td { border-bottom: none; }
+
+  .formula { background: var(--code-bg); border-radius: 8px; padding: 0.9rem 1.1rem; font-family: var(--font-mono); font-size: 0.82rem; white-space: pre-wrap; margin: 0.8rem 0; overflow-x: auto; }
+
+  .two-col { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.8rem; }
+  @media (max-width: 640px) { .two-col { grid-template-columns: 1fr; } }
+
+  .callout { border-left: 3px solid var(--status-needs-review); background: var(--code-bg); border-radius: 0 8px 8px 0; padding: 0.8rem 1.1rem; margin: 0.9rem 0; font-size: 0.92rem; }
+  .callout strong { color: var(--status-needs-review); }
+
+  footer { margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 0.8rem; }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap" style="padding-bottom:0">
+    <nav class="toc">
+      <a href="#overview">Overview</a>
+      <a href="#pipeline">Pipeline</a>
+      <a href="#ground-truth">Ground truth</a>
+      <a href="#dataset">Dataset builder</a>
+      <a href="#training">Training</a>
+      <a href="#backend">qwen_local_lora</a>
+      <a href="#evaluate">evaluate</a>
+      <a href="#reference">Module &amp; CLI reference</a>
+      <a href="#limitations">Known limitations</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="overview" style="margin-top:2.2rem">
+  <span class="eyebrow">Design note</span>
+  <h1>LoRA fine-tuning for the local extraction model</h1>
+  <p class="lede">
+    A teammate (Nathan) proposed fine-tuning the local Qwen3-4B model on this project's own
+    reviewed/verified extraction data — instead of relying on the general-purpose model — to better
+    understand this project's specific document formats and field vocabulary, using a lightweight LoRA
+    approach so the whole model never needs retraining. This note documents what that became: an
+    additive, fully-local LoRA workflow and a new <code>qwen_local_lora</code> extractor backend, built
+    on <a href="https://github.com/ml-explore/mlx-lm">mlx-lm</a> (the same Apple-Silicon-native MLX
+    ecosystem this project already uses for its vision backend), plus an <code>evaluate</code> command
+    that diffs any backend's output against hand-verified ground truth so any accuracy claim is checked,
+    not assumed.
+  </p>
+  <p class="lede">
+    This is <strong>additive, not a replacement</strong>. The existing <code>rules</code>/<code>qwen_local</code>/<code>granite_vision</code>
+    pipeline — and the default <code>parse</code>/<code>extract</code>/<code>batch</code> workflow — behave
+    exactly as before. Everything described here is a separate, explicitly-invoked, opt-in surface:
+    <code>finetune build-dataset</code>, <code>finetune train</code>, <code>evaluate</code>, and
+    <code>--backend qwen_local_lora</code>. None of it runs as a side effect of the main commands.
+  </p>
+  <p class="lede">
+    It is also, honestly, a <strong>prototype of the workflow</strong> rather than a validated
+    accuracy win. This project's own scope is two fictional sample documents; LoRA fine-tuning a 4B
+    model on ~46 training examples proves the tooling end to end — dataset construction, training,
+    inference, evaluation — without proving generalization. See <a href="#limitations">Known limitations</a>
+    for exactly what that does and doesn't mean, including an explicit train/test-leakage caveat.
+  </p>
+</section>
+
+<section id="pipeline">
+  <h2>How it fits beside the existing pipeline</h2>
+  <p>
+    The ground-truth fixture is the thing both halves of this feature share: <code>finetune build-dataset</code>
+    turns it into training examples, and <code>evaluate</code> diffs any backend's live output against the
+    same fixture. In between, <code>finetune train</code> produces an adapter that a new backend,
+    <code>qwen_local_lora</code>, loads alongside the existing <code>rules</code> and <code>qwen_local</code>
+    backends.
+  </p>
+
+  <div class="diagram-frame">
+    <svg viewBox="0 0 900 860" role="img" aria-label="Flowchart of the LoRA fine-tuning workflow">
+      <defs>
+        <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="var(--fg-muted)"></path>
+        </marker>
+      </defs>
+
+      <!-- ground truth -->
+      <rect class="box out" x="310" y="10" width="280" height="50" rx="10"></rect>
+      <text class="lbl" x="450" y="31">tests/fixtures/ground_truth.json</text>
+      <text class="lbl mono" x="450" y="47">value + page_or_slide + element_id</text>
+
+      <polyline class="edge" points="450,60 450,90"></polyline>
+      <text class="tag" x="450" y="83">OPT-IN · finetune build-dataset</text>
+      <rect class="box step" x="300" y="92" width="300" height="50" rx="10"></rect>
+      <text class="lbl" x="450" y="113">build_examples(doc, ground_truth)</text>
+      <text class="lbl mono" x="450" y="129">one example per inference-time chunk</text>
+
+      <polyline class="edge" points="450,142 450,172"></polyline>
+      <rect class="box" x="300" y="172" width="300" height="50" rx="10"></rect>
+      <text class="lbl" x="450" y="193">train.jsonl + valid.jsonl</text>
+      <text class="lbl mono" x="450" y="209">~80/20 split — mlx-lm requires both</text>
+
+      <polyline class="edge" points="450,222 450,252"></polyline>
+      <text class="tag" x="450" y="245">OPT-IN · finetune train --iters</text>
+      <rect class="box model" x="300" y="252" width="300" height="50" rx="10"></rect>
+      <text class="lbl" x="450" y="273">mlx-lm LoRA training</text>
+      <text class="lbl mono" x="450" y="289">lora_base_model, DEFAULT_ITERS=40</text>
+
+      <polyline class="edge" points="450,302 450,332"></polyline>
+      <rect class="box out" x="300" y="332" width="300" height="50" rx="10"></rect>
+      <text class="lbl" x="450" y="353">LoRA adapter directory</text>
+      <text class="lbl mono" x="450" y="369">cache_dir/lora_adapters/&lt;run-name&gt;</text>
+
+      <polyline class="edge dash" points="450,382 450,412"></polyline>
+      <text class="lbl small" x="450" y="406">AI_OVERSIGHT_LORA_ADAPTER_PATH</text>
+
+      <!-- document input -->
+      <rect class="box" x="350" y="420" width="200" height="40" rx="10"></rect>
+      <text class="lbl" x="450" y="445">PDF / PPTX report</text>
+
+      <!-- three backends -->
+      <polyline class="edge" points="420,460 160,500"></polyline>
+      <polyline class="edge" points="450,460 450,500"></polyline>
+      <polyline class="edge" points="480,460 740,500"></polyline>
+      <polyline class="edge dash" points="450,412 740,500"></polyline>
+
+      <rect class="box step" x="60" y="500" width="200" height="54" rx="10"></rect>
+      <text class="lbl" x="160" y="522">rules</text>
+      <text class="lbl mono" x="160" y="538">deterministic, no model</text>
+
+      <rect class="box model" x="350" y="500" width="200" height="54" rx="10"></rect>
+      <text class="lbl" x="450" y="522">qwen_local</text>
+      <text class="lbl mono" x="450" y="538">transformers, unfine-tuned</text>
+
+      <rect class="box model" x="640" y="500" width="200" height="54" rx="10"></rect>
+      <text class="lbl" x="740" y="518">qwen_local_lora</text>
+      <text class="pill new" x="740" y="536" style="font-size:9px">NEW · mlx-lm + adapter</text>
+      <text class="lbl mono" x="740" y="549">method="qwen_local_lora"</text>
+
+      <!-- shared module note -->
+      <text class="lbl small" x="450" y="574">all three share the same chunking/prompt/merge logic (_local_llm_shared.py); only model loading differs</text>
+
+      <polyline class="edge" points="160,554 300,600"></polyline>
+      <polyline class="edge" points="450,554 450,600"></polyline>
+      <polyline class="edge" points="740,554 600,600"></polyline>
+
+      <!-- second ground truth reference -->
+      <rect class="box" x="330" y="600" width="240" height="36" rx="8"></rect>
+      <text class="lbl small" x="450" y="623">same ground_truth.json fixture</text>
+      <polyline class="edge" points="450,636 450,666"></polyline>
+
+      <text class="tag" x="450" y="659">OPT-IN · evaluate --backend ...</text>
+      <rect class="box step" x="230" y="666" width="440" height="50" rx="10"></rect>
+      <text class="lbl" x="450" y="687">compare_to_ground_truth() per document, per backend</text>
+      <text class="lbl mono" x="450" y="703">match: True / False / None (no ground truth)</text>
+
+      <polyline class="edge" points="450,716 450,746"></polyline>
+      <rect class="box out" x="150" y="746" width="600" height="60" rx="10"></rect>
+      <text class="lbl" x="450" y="770">Per-document, per-backend plain-text report</text>
+      <text class="lbl mono" x="450" y="788">MATCH / MISMATCH / NO GROUND TRUTH + "N/total documents evaluated"</text>
+    </svg>
+  </div>
+
+  <p>
+    The dashed-stroke boxes (<code>qwen_local</code>, <code>qwen_local_lora</code>, the "mlx-lm LoRA
+    training" step) are the ones that load a model; the solid-accent boxes (<code>rules</code>,
+    <code>build_examples</code>, <code>evaluate</code>) run with no model at all. The highlighted boxes
+    are the artifacts the workflow actually produces: the ground-truth fixture, the trained adapter, and
+    the final report.
+  </p>
+</section>
+
+<section id="ground-truth">
+  <h2>Ground truth: schema and provenance</h2>
+  <p>
+    <code>src/ai_oversight/ground_truth.py</code> defines <code>GroundTruthField</code>
+    (<code>value</code>, <code>page_or_slide</code>, <code>element_id</code>) and
+    <code>load_ground_truth(path) -&gt; dict[str, dict[str, GroundTruthField]]</code>, keyed first by
+    filename (matching <code>ParsedDocument.filename</code>/<code>ExtractionResult.source_file</code>)
+    then by canonical field name. A document or field absent from the fixture is simply absent from the
+    returned dict — every caller uses <code>.get()</code>, never a bare index, so missing ground truth
+    degrades gracefully instead of crashing.
+  </p>
+  <p>
+    Every entry carries a citation — <code>page_or_slide</code> and <code>element_id</code> — mirroring
+    the <code>Evidence</code> shape the rest of the pipeline already produces. That citation is what lets
+    <a href="#dataset">the dataset builder</a> decide <em>which chunk</em> should emit a field, not just
+    what its correct value is.
+  </p>
+  <p>
+    <code>tests/fixtures/ground_truth.json</code> currently covers the project's two primary sample
+    documents — <code>Sample_Internal_AI_Oversight_Report.pdf</code> and
+    <code>Sample_External_AI_Usage_Disclosure.pptx</code> — at <strong>22/22 canonical fields each</strong>.
+    Every value was independently re-extracted from the raw PDF/PPTX text (not copied from a prior
+    pipeline run) and cross-checked against <code>PLAN.md</code>'s own acceptance table before being
+    accepted into the fixture — the project's explicit rule that a ground-truth value must trace to real
+    source text, never to a trusted-at-face-value prior output.
+  </p>
+</section>
+
+<section id="dataset">
+  <h2>Dataset builder</h2>
+  <p>
+    <code>src/ai_oversight/finetune/dataset.py</code>'s <code>build_examples(doc, document_ground_truth)</code>
+    produces one <code>{"prompt": ..., "completion": ...}</code> example per chunk
+    <code>_chunk_by_page</code> would hand <code>qwen_local</code> at inference time — using the exact
+    same <code>_build_prompt(chunk)</code> function, so training examples and real inference prompts are
+    never different shapes.
+  </p>
+  <div class="formula">completion = {
+    field_name: {"value": gt.value, "element_id": gt.element_id}
+    for field_name, gt in document_ground_truth.items()
+    if gt.element_id in chunk.element_texts
+}</div>
+  <p>
+    A field is only included in a chunk's completion if that field's ground-truth citation
+    (<code>element_id</code>) actually falls inside that chunk — so a chunk with no matching ground
+    truth gets completion <code>"{}"</code> rather than being skipped. Teaching the model what a
+    non-match looks like matters as much as what a match looks like; omitting empty chunks would bias
+    the dataset toward always finding <em>something</em>.
+  </p>
+  <p>
+    The CLI command <code>finetune build-dataset</code> (in <code>cli.py</code>) wraps this: it skips —
+    with a stderr warning — any document that has no entry at all in the ground-truth fixture, rather
+    than silently emitting an all-<code>{}</code> dataset for it (which would actively teach the model to
+    abstain on a document that might have real values). Because <code>mlx-lm</code>'s LoRA trainer
+    requires a <code>valid.jsonl</code> alongside <code>train.jsonl</code>, the command also splits off
+    the last ~20% of built examples as that validation set, writing both files together.
+  </p>
+</section>
+
+<section id="training">
+  <h2>Training</h2>
+  <p>
+    <code>src/ai_oversight/finetune/train.py</code>'s <code>run_training()</code> is a thin,
+    dependency-injectable wrapper: it lazily imports <code>mlx_lm.lora</code> only inside the function
+    (mirroring <code>qwen_local._build_default_generate_fn</code>'s existing lazy-import pattern), so the
+    module stays importable — and fully testable — without <code>mlx-lm</code> ever being installed.
+    Before attempting any real training call, <code>_check_dataset_layout</code> confirms both
+    <code>train.jsonl</code> and its sibling <code>valid.jsonl</code> exist, raising a clear,
+    actionable error rather than a raw file-not-found traceback from deep inside mlx-lm.
+  </p>
+  <div class="callout">
+    <strong>Iteration count is a deliberate judgment call, not mlx-lm's default.</strong>
+    mlx-lm's own unmodified <code>CONFIG_DEFAULTS</code> runs 1000 iterations at batch size 4 — on the
+    roughly 46 examples this project's two sample documents produce, that's about 85 epochs, which risks
+    memorizing the training set outright. <code>DEFAULT_ITERS = 40</code> is a small, explicit default
+    for a dataset this size, exposed as <code>--iters</code> so a larger, real dataset can raise it.
+  </div>
+  <p>
+    The resulting adapter is written to <code>settings.cache_dir / "lora_adapters" / run_name</code>
+    (default cache dir: <code>~/.cache/ai_oversight</code>) and that path is what
+    <code>AI_OVERSIGHT_LORA_ADAPTER_PATH</code> should point at.
+  </p>
+</section>
+
+<section id="backend">
+  <h2>The <code>qwen_local_lora</code> backend</h2>
+  <p>
+    Task 2 of this feature's implementation plan extracted nearly all of <code>qwen_local.py</code>'s
+    chunking, prompt-building, JSON-validation/retry, evidence, and conflict-merge logic into a shared
+    module, <code>src/ai_oversight/extractors/_local_llm_shared.py</code> — a pure move, proven
+    behavior-identical by the existing (unmodified) test suite passing before and after. That refactor is
+    what makes <code>qwen_local_lora.py</code> a ~70-line file: its <code>extract()</code> is a 3-line
+    mirror of <code>qwen_local.extract()</code>, delegating to the same
+    <code>extract_with_generate_fn(doc, generate_fn, method=...)</code>. Only the model-loading
+    (<code>_build_default_generate_fn</code>) differs — <code>mlx_lm.load</code>/<code>mlx_lm.generate</code>
+    instead of <code>transformers</code>.
+  </p>
+  <p>
+    <code>_build_default_generate_fn</code> checks, in order, before ever calling <code>mlx_lm.load</code>:
+  </p>
+  <ol>
+    <li>Is <code>mlx_lm</code> importable at all? If not — the <code>lora</code> extra isn't installed —
+      raise a friendly error pointing at <code>uv sync --extra lora</code>.</li>
+    <li>Is <code>settings.lora_adapter_path</code> even set? If not, raise a friendly error pointing at
+      <code>finetune train</code>.</li>
+    <li>Does that configured path actually <code>.exists()</code>? A stale or wrong path — trained
+      somewhere else, or since deleted — gets its own distinct friendly error, instead of falling through
+      to whatever raw error <code>mlx_lm.load</code> gives for a missing directory.</li>
+  </ol>
+  <p>
+    <strong>Provenance:</strong> extracted-field <code>Evidence.method</code> is threaded through as a
+    parameter (defaulting to <code>"qwen_local"</code>, so <code>qwen_local.py</code>'s own output is
+    byte-for-byte unchanged) rather than a string hardcoded inside the shared module —
+    <code>qwen_local_lora.py</code> passes <code>method="qwen_local_lora"</code> explicitly, so its JSON/CSV/HTML
+    output correctly records which backend actually produced a value (including the
+    <code>qwen_local_lora_unvalidated</code> variant for an unparseable/failed chunk). Before this fix, both
+    backends' output claimed <code>method: "qwen_local"</code> — a real auditability gap in a project whose
+    whole design is built around every field tracing to a specific, correctly-labeled source.
+  </p>
+</section>
+
+<section id="evaluate">
+  <h2><code>evaluate</code>: honest, side-by-side comparison</h2>
+  <p>
+    <code>src/ai_oversight/evaluation.py</code> is read-only analysis — it never writes a report file and
+    never touches <code>batch</code>, <code>csv_writer.py</code>, or <code>html_report_writer.py</code>,
+    which stay built around one <code>ExtractionResult</code> per file for a single backend. The CLI's
+    <code>evaluate</code> command runs each requested backend (default: all three) over each document and
+    calls <code>compare_to_ground_truth</code>.
+  </p>
+  <p>
+    <code>FieldComparison.match</code> is a three-way signal, not a boolean:
+  </p>
+  <div class="table-frame">
+    <table>
+      <thead><tr><th>match</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><span class="pill extracted">True</span></td><td>Ground truth exists for this field, and the extracted value matches it.</td></tr>
+        <tr><td><span class="pill needs-review">False</span></td><td>Ground truth exists for this field, and the extracted value disagrees — a real, confirmed mismatch.</td></tr>
+        <tr><td><span class="pill missing">None</span></td><td>No ground-truth entry exists for this field at all — <em>no verdict</em>, never counted as a miss.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Each <code>FieldComparison</code> also carries a <code>document</code> field (the source filename), so
+    <code>format_report</code> can group every line under the document it came from and print a
+    per-backend document-coverage line (e.g. "<code>rules: 2/2 documents evaluated</code>") — without
+    this, a backend that silently failed on one document would just shrink its matched/total denominator
+    with no visible indication why.
+  </p>
+</section>
+
+<section id="reference">
+  <h2>Module &amp; CLI reference</h2>
+
+  <div class="card">
+    <span class="path">src/ai_oversight/config.py</span>
+    <h4>Settings additions</h4>
+    <p><code>lora_base_model: str</code> (default <code>mlx-community/Qwen3-4B-Instruct-2507-4bit</code>,
+      a pre-quantized MLX build — separate from <code>qwen_local</code>'s <code>text_model</code>) and
+      <code>lora_adapter_path: Path | None</code>, both resolvable from
+      <code>AI_OVERSIGHT_LORA_BASE_MODEL</code>/<code>AI_OVERSIGHT_LORA_ADAPTER_PATH</code>.</p>
+  </div>
+  <div class="card">
+    <span class="path">src/ai_oversight/ground_truth.py</span>
+    <h4>GroundTruthField, load_ground_truth</h4>
+    <p>Schema and loader for the hand-verified fixture. See <a href="#ground-truth">Ground truth</a>.</p>
+  </div>
+  <div class="card">
+    <span class="path">src/ai_oversight/extractors/_local_llm_shared.py</span>
+    <h4>Shared chunking / prompt / merge / evidence logic</h4>
+    <p>Everything both <code>qwen_local</code> and <code>qwen_local_lora</code> have in common:
+      <code>Chunk</code>, <code>_chunk_by_page</code>, <code>_build_prompt</code>,
+      <code>extract_with_generate_fn(doc, generate_fn, method=...)</code>, <code>ModelNotAvailableError</code>.</p>
+  </div>
+  <div class="card">
+    <span class="path">src/ai_oversight/extractors/qwen_local_lora.py</span>
+    <h4>New backend</h4>
+    <p>mlx-lm-based counterpart to <code>qwen_local.py</code>. See <a href="#backend">qwen_local_lora</a>.</p>
+  </div>
+  <div class="card">
+    <span class="path">src/ai_oversight/finetune/dataset.py, finetune/train.py</span>
+    <h4>build_examples, run_training</h4>
+    <p>See <a href="#dataset">Dataset builder</a> and <a href="#training">Training</a>.</p>
+  </div>
+  <div class="card">
+    <span class="path">src/ai_oversight/evaluation.py</span>
+    <h4>FieldComparison, compare_to_ground_truth, format_report</h4>
+    <p>See <a href="#evaluate">evaluate</a>.</p>
+  </div>
+
+  <h3>CLI commands</h3>
+  <div class="formula"># 1. Build a training dataset (never trains anything)
+uv run python -m ai_oversight finetune build-dataset \
+  data/samples/Sample_Internal_AI_Oversight_Report.pdf \
+  --ground-truth tests/fixtures/ground_truth.json \
+  --out outputs/train.jsonl
+# writes outputs/train.jsonl and outputs/valid.jsonl
+
+# 2. Train a LoRA adapter (requires: uv sync --extra lora)
+uv run python -m ai_oversight finetune train outputs/train.jsonl --run-name my-run --iters 40
+# writes ~/.cache/ai_oversight/lora_adapters/my-run
+
+# 3. Use the fine-tuned backend
+AI_OVERSIGHT_LORA_ADAPTER_PATH=~/.cache/ai_oversight/lora_adapters/my-run \
+  uv run python -m ai_oversight extract data/samples/Sample_Internal_AI_Oversight_Report.pdf \
+  --backend qwen_local_lora --out outputs/internal.qwen_lora.json
+
+# 4. Compare backends against ground truth (read-only, writes nothing)
+uv run python -m ai_oversight evaluate \
+  data/samples/Sample_Internal_AI_Oversight_Report.pdf \
+  data/samples/Sample_External_AI_Usage_Disclosure.pptx \
+  --ground-truth tests/fixtures/ground_truth.json \
+  --backend rules --backend qwen_local --backend qwen_local_lora</div>
+</section>
+
+<section id="limitations">
+  <h2>Known limitations</h2>
+  <ul>
+    <li><strong>The real mlx-lm API calls are unverified.</strong> The <code>lora</code> extra isn't
+      installed in this project's development environment, so <code>mlx_lm.lora.run(...)</code>,
+      <code>mlx_lm.load(...)</code>, and <code>mlx_lm.generate(...)</code> are best-effort, based on
+      reading mlx-lm's source — not exercised against a real install. Confirm the exact call shapes
+      against the installed <code>mlx-lm</code> version before relying on real training or inference.</li>
+    <li><strong>Train/test leakage in the documented example.</strong> The README's worked example
+      builds the training dataset from the same two documents <code>evaluate</code> is then run
+      against. A good <code>qwen_local_lora</code> score in that setup measures memorization of the
+      training data, not generalization to anything new.</li>
+    <li><strong>Two documents is an anecdote, not a statistic.</strong> The ground-truth fixture covers
+      only the project's two primary fictional samples. Any delta <code>evaluate</code> reports between
+      backends is a smoke test and a debugging aid, not a validated accuracy claim — a held-out
+      ground-truth set, built the same documented way, is what would be needed before treating
+      <code>evaluate</code>'s output as a real signal.</li>
+    <li><strong>Training data covers only the main, multi-field prompt shape.</strong>
+      <code>qwen_local</code>'s inference-time second pass (<code>_build_single_field_prompt</code>,
+      used to recover fields the main pass missed) isn't represented in the LoRA training examples —
+      <code>build_examples</code> only mirrors the main per-chunk prompt.</li>
+    <li><strong>No adapter auto-discovery.</strong> <code>AI_OVERSIGHT_LORA_ADAPTER_PATH</code> must be
+      set by hand after each <code>finetune train</code> run; there's no "use the most recently trained
+      adapter" default.</li>
+    <li><strong>The dataset's output filename isn't enforced.</strong> <code>finetune build-dataset --out</code>
+      can be given any name, but the real mlx-lm training call assumes the data directory's file is
+      literally named <code>train.jsonl</code> — name it that way.</li>
+  </ul>
+</section>
+
+<footer>
+  ai_oversight — LoRA fine-tuning is additive, local-only, and honestly evaluated: a good number here is
+  checked against ground truth, never assumed.
+</footer>
+
+</div>
+</body>
+</html>
