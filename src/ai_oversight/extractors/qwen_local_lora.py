@@ -16,7 +16,7 @@ def extract(
 ) -> ExtractionResult:
     settings = settings or Settings.from_env()
     generate_fn = generate_fn or _build_default_generate_fn(settings)
-    return extract_with_generate_fn(doc, generate_fn)
+    return extract_with_generate_fn(doc, generate_fn, method="qwen_local_lora")
 
 
 def _build_default_generate_fn(settings: Settings) -> GenerateFn:
@@ -39,6 +39,19 @@ def _build_default_generate_fn(settings: Settings) -> GenerateFn:
             "(settings.lora_adapter_path is unset). Train one first with "
             "`finetune train`, then point AI_OVERSIGHT_LORA_ADAPTER_PATH at "
             "the resulting adapter directory."
+        )
+
+    # A configured-but-stale/wrong path would otherwise go straight to
+    # `mlx_lm.load` below and raise whatever raw error mlx-lm gives for a
+    # missing adapter directory, instead of this backend's friendly-error
+    # convention -- checked here so both "never trained" and "trained
+    # somewhere else / since deleted" fail the same clear way.
+    if not settings.lora_adapter_path.exists():
+        raise ModelNotAvailableError(
+            f"qwen_local_lora backend's configured LoRA adapter path "
+            f"{settings.lora_adapter_path} does not exist. Train one first "
+            "with `finetune train`, then point AI_OVERSIGHT_LORA_ADAPTER_PATH "
+            "at the resulting adapter directory."
         )
 
     # Best-effort, UNVERIFIED against an installed mlx-lm (the 'lora' extra

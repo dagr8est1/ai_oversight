@@ -34,6 +34,21 @@ def test_extract_delegates_to_shared_orchestration_with_injected_generate_fn():
 
     assert result.fields["submission_id"].value == "AI-1"
     assert result.fields["submission_id"].status == "extracted"
+    # provenance: this backend's own extraction output must never claim to
+    # be qwen_local's (see _local_llm_shared._build_evidence's `method`)
+    assert result.fields["submission_id"].evidence[0].method == "qwen_local_lora"
+
+
+def test_extract_labels_failed_chunk_evidence_with_its_own_unvalidated_method():
+    def fake_generate(prompt: str) -> str:
+        return "the model rambles and never produces JSON"
+
+    doc = _doc_with_one_page("01 / Submission ID\nAI-1")
+    result = qwen_local_lora.extract(doc, generate_fn=fake_generate)
+
+    field = result.fields["submission_id"]
+    assert field.status == "needs_review"
+    assert field.evidence[0].method == "qwen_local_lora_unvalidated"
 
 
 def test_default_generate_fn_raises_friendly_error_when_lora_extra_missing(monkeypatch):
@@ -58,4 +73,19 @@ def test_default_generate_fn_raises_friendly_error_when_no_adapter_configured(mo
     settings = Settings(lora_adapter_path=None)
 
     with pytest.raises(qwen_local_lora.ModelNotAvailableError, match="finetune train"):
+        qwen_local_lora.extract(doc, settings=settings)
+
+
+def test_default_generate_fn_raises_friendly_error_when_adapter_path_does_not_exist(monkeypatch, tmp_path):
+    # mlx_lm importable and lora_adapter_path configured, but pointing at a
+    # path that doesn't exist (stale/wrong config) -- must not reach
+    # mlx_lm.load with it; fail fast with a clear message instead of
+    # whatever raw error mlx_lm.load would raise for a missing directory.
+    monkeypatch.setitem(sys.modules, "mlx_lm", types.ModuleType("mlx_lm"))
+
+    doc = _doc_with_one_page("some text")
+    missing_adapter_path = tmp_path / "no-such-adapter"
+    settings = Settings(lora_adapter_path=missing_adapter_path)
+
+    with pytest.raises(qwen_local_lora.ModelNotAvailableError, match="does not exist"):
         qwen_local_lora.extract(doc, settings=settings)

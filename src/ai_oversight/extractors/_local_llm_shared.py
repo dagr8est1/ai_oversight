@@ -33,7 +33,9 @@ GenerateFn = Callable[[str], str]
 
 
 class ModelNotAvailableError(RuntimeError):
-    """The qwen_local backend's model dependencies (transformers/torch) are missing."""
+    """A local-LLM backend's (`qwen_local` or `qwen_local_lora`) model
+    dependencies (transformers/torch, or mlx-lm) are missing, or a required
+    input (e.g. a configured LoRA adapter path) isn't actually available."""
 
 
 @dataclass
@@ -51,7 +53,14 @@ class Candidate:
     source_type: str | None  # the cited element's IR type (text/key_value/table/chart), None if uncited
 
 
-def extract_with_generate_fn(doc: ParsedDocument, generate_fn: GenerateFn) -> ExtractionResult:
+def extract_with_generate_fn(
+    doc: ParsedDocument, generate_fn: GenerateFn, *, method: str = "qwen_local"
+) -> ExtractionResult:
+    """`method` is recorded on every `Evidence` this produces (and, suffixed
+    `_unvalidated`, on evidence for a chunk whose response never validated)
+    -- defaults to "qwen_local" so that backend's output is unchanged;
+    `qwen_local_lora` passes its own name so its extraction output never
+    claims to be `qwen_local`'s."""
     candidates: dict[str, list[Candidate]] = defaultdict(list)
     ambiguous_signaled: set[str] = set()
     failed_chunks: list[tuple[Chunk, str]] = []  # (chunk, raw_response)
@@ -77,13 +86,13 @@ def extract_with_generate_fn(doc: ParsedDocument, generate_fn: GenerateFn) -> Ex
                 # for this chunk, rather than not mentioning it at all
                 ambiguous_signaled.add(field_name)
                 continue
-            evidence, substantiated, source_type = _build_evidence(chunk, element_id, raw_response, value)
+            evidence, substantiated, source_type = _build_evidence(chunk, element_id, raw_response, value, method)
             candidates[field_name].append(
                 Candidate(value=value, evidence=evidence, substantiated=substantiated, source_type=source_type)
             )
 
-    fields, review_flags = _merge_candidates(candidates, ambiguous_signaled, failed_chunks)
-    fields = _second_pass_missing_fields(doc, fields, generate_fn)
+    fields, review_flags = _merge_candidates(candidates, ambiguous_signaled, failed_chunks, method)
+    fields = _second_pass_missing_fields(doc, fields, generate_fn, method)
 
     metrics, metric_warnings = collect_metrics(doc.elements)
     conflict_flags = detect_performance_conflicts(fields, metrics)
@@ -115,7 +124,7 @@ def _normalize_for_match(text: str) -> str:
 
 
 def _build_evidence(
-    chunk: Chunk, cited_element_id: str | None, raw_response: str, value: Any
+    chunk: Chunk, cited_element_id: str | None, raw_response: str, value: Any, method: str = "qwen_local"
 ) -> tuple[Evidence, bool, str | None]:
     """Returns (evidence, substantiated, source_type). `substantiated` is
     True only when the model cited a real element in this chunk, that
@@ -138,7 +147,7 @@ def _build_evidence(
             page_or_slide=chunk.page_or_slide,
             element_id=cited_element_id,
             quote=source_text,
-            method="qwen_local",
+            method=method,
         )
         if source_type == "table":
             return evidence, False, source_type
@@ -154,7 +163,7 @@ def _build_evidence(
         page_or_slide=chunk.page_or_slide,
         element_id=",".join(chunk.element_texts),
         quote=raw_response,
-        method="qwen_local",
+        method=method,
     )
     return evidence, False, None
 
@@ -335,6 +344,7 @@ def _merge_candidates(
     candidates: dict[str, list[Candidate]],
     ambiguous_signaled: set[str],
     failed_chunks: list[tuple[Chunk, str]],
+    method: str = "qwen_local",
 ) -> tuple[dict[str, FieldValue], list[ReviewFlag]]:
     fields: dict[str, FieldValue] = {}
     review_flags: list[ReviewFlag] = []
@@ -342,7 +352,7 @@ def _merge_candidates(
     for name in CANONICAL_FIELDS:
         entries = candidates.get(name, [])
         if not entries:
-            fields[name] = _field_with_no_candidates(name, ambiguous_signaled, failed_chunks)
+            fields[name] = _field_with_no_candidates(name, ambiguous_signaled, failed_chunks, method)
             continue
 
         field, conflicting_count = _resolve_field_candidates(name, entries)
@@ -424,7 +434,7 @@ def _resolve_field_candidates(name: str, entries: list[Candidate]) -> tuple[Fiel
 # pass didn't already resolve, at the cost of one extra call per
 # (missing field, page) pair.
 def _second_pass_missing_fields(
-    doc: ParsedDocument, fields: dict[str, FieldValue], generate_fn: GenerateFn
+    doc: ParsedDocument, fields: dict[str, FieldValue], generate_fn: GenerateFn, method: str = "qwen_local"
 ) -> dict[str, FieldValue]:
     missing = [name for name in CANONICAL_FIELDS if fields[name].status == "missing"]
     if not missing:
@@ -440,7 +450,7 @@ def _second_pass_missing_fields(
             value, element_id = _unpack_field_entry(parsed)
             if value is None:
                 continue
-            evidence, substantiated, source_type = _build_evidence(chunk, element_id, raw_response, value)
+            evidence, substantiated, source_type = _build_evidence(chunk, element_id, raw_response, value, method)
             candidates.append(
                 Candidate(value=value, evidence=evidence, substantiated=substantiated, source_type=source_type)
             )
@@ -525,7 +535,7 @@ def _extract_single_field(
 
 
 def _field_with_no_candidates(
-    name: str, ambiguous_signaled: set[str], failed_chunks: list[tuple[Chunk, str]]
+    name: str, ambiguous_signaled: set[str], failed_chunks: list[tuple[Chunk, str]], method: str = "qwen_local"
 ) -> FieldValue:
     if name in ambiguous_signaled:
         return FieldValue(status="ambiguous", normalization_notes="model flagged as present but unclear")
@@ -535,7 +545,7 @@ def _field_with_no_candidates(
                 page_or_slide=chunk.page_or_slide,
                 element_id=",".join(chunk.element_texts),
                 quote=raw_response,
-                method="qwen_local_unvalidated",
+                method=f"{method}_unvalidated",
             )
             for chunk, raw_response in failed_chunks
         ]
