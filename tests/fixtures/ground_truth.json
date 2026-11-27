@@ -1,0 +1,239 @@
+{
+  "Sample_Internal_AI_Oversight_Report.pdf": {
+    "submission_id": {
+      "value": "AI-INT-2026-041",
+      "page_or_slide": 2,
+      "element_id": "page2.kv3"
+    },
+    "reporting_entity": {
+      "value": "Example Post-Trade Operations (fictional)",
+      "page_or_slide": 2,
+      "element_id": "page2.kv4"
+    },
+    "application_name": {
+      "value": "Settlement Failure Early Warning (SFEW)",
+      "page_or_slide": 2,
+      "element_id": "page2.kv5"
+    },
+    "business_use_case": {
+      "value": "T+1 settlement exception prediction",
+      "page_or_slide": 2,
+      "element_id": "page2.kv6"
+    },
+    "business_owner": {
+      "value": "Maya Chen, Director, Post-Trade Analytics",
+      "page_or_slide": 2,
+      "element_id": "page2.kv7"
+    },
+    "technical_owner": {
+      "value": "Alex Rivera, Senior ML Engineer",
+      "page_or_slide": 2,
+      "element_id": "page2.kv8"
+    },
+    "model_type": {
+      "value": "Gradient-boosted trees (XGBoost)",
+      "page_or_slide": 2,
+      "element_id": "page2.kv9"
+    },
+    "model_provider": {
+      "value": "Internally developed; no external inference API",
+      "page_or_slide": 2,
+      "element_id": "page2.kv10"
+    },
+    "model_version": {
+      "value": "2.3.1",
+      "page_or_slide": 2,
+      "element_id": "page2.kv11"
+    },
+    "lifecycle_status": {
+      "value": "Production",
+      "page_or_slide": 2,
+      "element_id": "page2.kv12"
+    },
+    "first_deployment_date": {
+      "value": "2026-07-15",
+      "page_or_slide": 2,
+      "element_id": "page2.kv13"
+    },
+    "input_data": {
+      "value": "Transaction metadata + exception history",
+      "page_or_slide": 2,
+      "element_id": "page2.kv17"
+    },
+    "data_sensitivity": {
+      "value": "Confidential, transaction-level data",
+      "page_or_slide": 2,
+      "element_id": "page2.kv18"
+    },
+    "financial_criticality": {
+      "value": "High; advisory operations prioritization",
+      "page_or_slide": 2,
+      "element_id": "page2.kv19"
+    },
+    "human_oversight": {
+      "value": "Analyst approves every escalation",
+      "page_or_slide": 2,
+      "element_id": "page2.kv20"
+    },
+    "validation_status": {
+      "value": "Passed independent validation on 2026-10-20",
+      "page_or_slide": 2,
+      "element_id": "page2.kv21"
+    },
+    "model_performance": {
+      "value": {
+        "precision": 0.91,
+        "recall": 0.86,
+        "roc_auc": 0.95
+      },
+      "page_or_slide": 2,
+      "element_id": "page2.kv22"
+    },
+    "risk_rating": {
+      "value": {
+        "inherent": "HIGH",
+        "residual": "MEDIUM"
+      },
+      "page_or_slide": 2,
+      "element_id": "page2.kv23"
+    },
+    "incident_history": {
+      "value": "1 closed incident; see page 4",
+      "page_or_slide": 2,
+      "element_id": "page2.kv24"
+    },
+    "monitoring_frequency": {
+      "value": "Daily metrics; monthly drift review",
+      "page_or_slide": 2,
+      "element_id": "page2.kv25"
+    },
+    "fallback_process": {
+      "value": "Manual rules-based exception queue",
+      "page_or_slide": 2,
+      "element_id": "page2.kv26"
+    },
+    "next_review_date": {
+      "value": "2027-01-20",
+      "page_or_slide": 2,
+      "element_id": "page2.kv27"
+    }
+  },
+  "Sample_External_AI_Usage_Disclosure.pptx": {
+    "submission_id": {
+      "value": "EXT-2026-118",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv23"
+    },
+    "reporting_entity": {
+      "value": "Meridian Clearing Services (fictional)",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv24"
+    },
+    "application_name": {
+      "value": "Collateral Exception Triage Copilot (CETC)",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv25"
+    },
+    "business_use_case": {
+      "value": "Collateral exception classification + routing",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv26"
+    },
+    "business_owner": {
+      "value": "Priya Nair, Director of Operations Risk",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv27"
+    },
+    "technical_owner": {
+      "value": "Ethan Brooks, ML Platform Lead",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv28"
+    },
+    "model_type": {
+      "value": "Retrieval-augmented LLM + classifier",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv29"
+    },
+    "model_provider": {
+      "value": "NimbusAI Cloud (fictional hosted provider)",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv30"
+    },
+    "model_version": {
+      "value": "CETC v1.7; NimbusText-4.2",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv31"
+    },
+    "lifecycle_status": {
+      "value": "Controlled rollout / analyst-in-the-loop",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv32"
+    },
+    "first_deployment_date": {
+      "value": "2026-08-04",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv33"
+    },
+    "input_data": {
+      "value": "Tokenized tickets, settlement messages, runbooks",
+      "page_or_slide": 3,
+      "element_id": "slide3.kv34"
+    },
+    "data_sensitivity": {
+      "value": "Confidential; direct identifiers tokenized",
+      "page_or_slide": 4,
+      "element_id": "slide4.kv40"
+    },
+    "financial_criticality": {
+      "value": "Moderate; human-controlled collateral operations",
+      "page_or_slide": 4,
+      "element_id": "slide4.kv41"
+    },
+    "human_oversight": {
+      "value": "Analyst must approve every classification & action",
+      "page_or_slide": 4,
+      "element_id": "slide4.kv42"
+    },
+    "validation_status": {
+      "value": "2026-10-08; 600-case independent review",
+      "page_or_slide": 4,
+      "element_id": "slide4.kv43"
+    },
+    "model_performance": {
+      "value": {
+        "accuracy": 0.92,
+        "grounded_response_rate": 0.97
+      },
+      "page_or_slide": 4,
+      "element_id": "slide4.kv44"
+    },
+    "risk_rating": {
+      "value": {
+        "inherent": "HIGH",
+        "residual": "MEDIUM"
+      },
+      "page_or_slide": 4,
+      "element_id": "slide4.kv45"
+    },
+    "incident_history": {
+      "value": "2 resolved incidents (Sep 07, Oct 02, 2026)",
+      "page_or_slide": 4,
+      "element_id": "slide4.kv46"
+    },
+    "monitoring_frequency": {
+      "value": "Daily prompt logs; weekly QA sampling",
+      "page_or_slide": 4,
+      "element_id": "slide4.kv47"
+    },
+    "fallback_process": {
+      "value": "Manual triage queue + static decision tree",
+      "page_or_slide": 4,
+      "element_id": "slide4.kv48"
+    },
+    "next_review_date": {
+      "value": "2027-01-08",
+      "page_or_slide": 4,
+      "element_id": "slide4.kv49"
+    }
+  }
+}
