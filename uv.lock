@@ -54,6 +54,9 @@ llm = [
     { name = "torch" },
     { name = "transformers" },
 ]
+lora = [
+    { name = "mlx-lm", marker = "sys_platform == 'darwin'" },
+]
 vision = [
     { name = "mlx-vlm", marker = "sys_platform == 'darwin'" },
     { name = "pillow" },
@@ -71,6 +74,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "docling", marker = "extra == 'docling'", specifier = ">=2.0.0" },
+    { name = "mlx-lm", marker = "sys_platform == 'darwin' and extra == 'lora'", specifier = ">=0.19.0" },
     { name = "mlx-vlm", marker = "sys_platform == 'darwin' and extra == 'vision'", specifier = ">=0.1.0" },
     { name = "pillow", marker = "extra == 'vision'", specifier = ">=10.0.0" },
     { name = "pydantic", specifier = ">=2.8.0" },
@@ -82,7 +86,7 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'vision'", specifier = ">=4.45.0" },
     { name = "typer", specifier = ">=0.12.0" },
 ]
-provides-extras = ["docling", "llm", "vision"]
+provides-extras = ["docling", "llm", "lora", "vision"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1538,6 +1542,25 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b0/b3/ebfe8659f5e08607a3c1bedba42c01f472f7b06cbd859c3809f513c2430b/mlx_audio-0.6.5.tar.gz", hash = "sha256:96e41009b7819c8dfa3a288ebc36c92da83cc5718302a84d26326fa2122ee26c", size = 2165008, upload-time = "2026-11-09T18:53:16.343Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/69/00/0d91656b0bcb0a323c2c88be7bf2eb516cc7bc999d9574ffc8196ac93a7a/mlx_audio-0.6.5-py3-none-any.whl", hash = "sha256:e4ecd7ac96e501bf0b8e72a9fee7f8411b096ce3ff7ab4b0f48c9424c906f87f", size = 2600060, upload-time = "2026-11-09T18:53:14.607Z" },
+]
+
+[[package]]
+name = "mlx-lm"
+version = "0.32.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "jinja2" },
+    { name = "mlx" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "protobuf" },
+    { name = "pyyaml" },
+    { name = "sentencepiece" },
+    { name = "transformers" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e1/46/eff1c17019b82912020d4d716527e6fcf4ac392b55cddef03eeb60566ab4/mlx_lm-0.32.2.tar.gz", hash = "sha256:1af8a92f6a141c3e2bf5b0369ac4464203a8e2189c47b9e40d3e921e5b3a1fe9", size = 449827, upload-time = "2026-10-16T02:49:34.781Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d1/4f/000eefdeb41388782b47e7f39904cf2d9e7e49a60df5e172097c358dba8e/mlx_lm-0.32.2-py3-none-any.whl", hash = "sha256:5c0991248cfff5872503d74f466d2532dd8cb7fb3670cb9be7a06d7305dadc04", size = 546040, upload-time = "2026-10-16T02:49:33.32Z" },
 ]
 
 [[package]]
